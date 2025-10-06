@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title> Weather App</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+    background: linear-gradient(135deg, #8C52FF, #5CE1E6);
+    font-family: 'Poppins', sans-serif;
+    display:flex; justify-content:center; align-items:center;
+    height:100vh; overflow:hidden;
+}
+#weather-container {
+    position:relative;
+    background: rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(12px);
+    border-radius:20px;
+    box-shadow:0 0 25px rgba(255,255,255,0.3);
+    padding:30px; text-align:center;
+    max-width:400px; width:90%;
+    animation:fadeIn 1s ease;
+    overflow:hidden;
+}
+@keyframes fadeIn { from {opacity:0; transform:translateY(30px);} to {opacity:1; transform:translateY(0);} }
+h2 { color:#fff; font-size:28px; margin-bottom:15px; text-shadow:0 0 10px rgba(255,255,255,0.4); }
+input { width:80%; padding:10px; border-radius:10px; border:none; outline:none; font-size:16px; margin-bottom:15px; text-align:center; }
+button { background:#ffb347; color:white; border:none; border-radius:10px; padding:10px 20px; cursor:pointer; transition:0.3s; font-size:16px; }
+button:hover { background:#ffcc33; transform:scale(1.05); }
+#weather-icon { width:150px; height:150px; margin:20px auto; display:block; animation:zoomIn 1s ease; }
+@keyframes zoomIn { from {transform:scale(0); opacity:0;} to {transform:scale(1); opacity:1;} }
+#temp-div p { color:white; font-size:60px; font-weight:600; margin-top:-10px; text-shadow:0 0 15px rgba(255,255,255,0.5); }
+#weather-info { color:#fff; font-size:20px; font-weight:400; margin-bottom:15px; }
+#hourly-forecast { margin-top:25px; display:flex; overflow-x:auto; gap:10px; padding-bottom:10px; scroll-behavior:smooth; }
+.hourly-item { flex:0 0 auto; width:80px; text-align:center; color:white; background: rgba(255,255,255,0.2); border-radius:10px; padding:10px; backdrop-filter:blur(10px); animation: fadeIn 0.5s ease; }
+.hourly-item img { width:35px; height:35px; margin:5px 0; }
+::-webkit-scrollbar { height:8px; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.3); border-radius:10px; }
+
+/* Advanced rain animation */
+.rain { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; overflow:hidden; }
+.drop {
+    position:absolute;
+    width:1px; height:10px;
+    background: rgba(255,255,255,0.5);
+    bottom:100%;
+    transform: rotate(-10deg); /* slight tilt */
+    animation: fall linear infinite;
+    border-radius: 50%;
+    opacity:0.7;
+}
+@keyframes fall {
+    0% { transform: translateY(0) rotate(-10deg); opacity:1; }
+    100% { transform: translateY(120%) rotate(-10deg); opacity:0; }
+}
+</style>
+</head>
+<body>
+<div id="weather-container">
+    <h2>🌦️ Weather App</h2>
+    <input type="text" id="city" placeholder="Enter city name"><br>
+    <button onclick="getWeather()">Search</button>
+
+    <img id="weather-icon" alt="Weather Icon" src="https://img.icons8.com/ios/150/ffffff/partly-cloudy-day.png">
+
+    <div id="temp-div"></div>
+    <div id="weather-info"></div>
+
+    <h3 style="color:white; margin-top:20px;">Next Hours ⏱️</h3>
+    <div id="hourly-forecast"></div>
+
+    <!-- Raindrops -->
+    <div class="rain" id="rain-container"></div>
+</div>
+
+<script>
+const apiKey = "d916985b8c09e7bbad3c4d8ceb8c71bf";
+
+function getIconForWeather(main) {
+    switch(main.toLowerCase()) {
+        case "clear": return "https://img.icons8.com/ios/50/ffffff/sun--v1.png";
+        case "clouds": return "https://img.icons8.com/ios/50/ffffff/cloud.png";
+        case "rain":
+        case "drizzle": return "https://img.icons8.com/ios/50/ffffff/rain.png";
+        case "thunderstorm": return "https://img.icons8.com/ios/50/ffffff/storm.png";
+        case "snow": return "https://img.icons8.com/ios/50/ffffff/snow.png";
+        default: return "https://img.icons8.com/ios/50/ffffff/partly-cloudy-day.png";
+    }
+}
+
+function getWeather() {
+    const city = document.getElementById("city").value.trim();
+    if (!city) { alert("Please enter a city name!"); return; }
+
+    const currentWeatherUrl = `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${apiKey}`;
+    const forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?q=${city}&appid=${apiKey}`;
+
+    fetch(currentWeatherUrl)
+        .then(res => res.json())
+        .then(data => displayWeather(data))
+        .catch(() => alert("Error fetching current weather!"));
+
+    fetch(forecastUrl)
+        .then(res => res.json())
+        .then(data => displayHourlyForecast(data.list))
+        .catch(() => alert("Error fetching forecast!"));
+}
+
+function displayWeather(data) {
+    const tempDiv = document.getElementById("temp-div");
+    const infoDiv = document.getElementById("weather-info");
+    const icon = document.getElementById("weather-icon");
+    const rainContainer = document.getElementById("rain-container");
+
+    tempDiv.innerHTML = ""; infoDiv.innerHTML = "";
+    rainContainer.innerHTML = ""; // clear previous rain
+
+    if (data.cod === "404") {
+        infoDiv.innerHTML = `<p>${data.message}</p>`;
+        icon.style.display = "none"; return;
+    }
+
+    const cityName = data.name;
+    const temp = Math.round(data.main.temp - 273.15);
+    const desc = data.weather[0].description;
+    const mainWeather = data.weather[0].main.toLowerCase();
+
+    tempDiv.innerHTML = `<p>${temp}°C</p>`;
+    infoDiv.innerHTML = `<p>${cityName}</p><p>${desc}</p>`;
+
+    icon.src = getIconForWeather(mainWeather);
+    icon.style.display = "block";
+
+    // Advanced rain animation only for rain/drizzle
+    if(mainWeather === "rain" || mainWeather === "drizzle") {
+        for(let i=0;i<60;i++){
+            const drop = document.createElement("div");
+            drop.classList.add("drop");
+            drop.style.left = Math.random()*100 + "%";
+            drop.style.height = 5 + Math.random()*10 + "px"; // random lengths
+            drop.style.animationDuration = 0.5 + Math.random()*0.7 + "s";
+            drop.style.animationDelay = Math.random()*2 + "s";
+            drop.style.opacity = 0.3 + Math.random()*0.7;
+            rainContainer.appendChild(drop);
+        }
+    }
+}
+
+function displayHourlyForecast(data) {
+    const hourlyDiv = document.getElementById("hourly-forecast");
+    hourlyDiv.innerHTML = "";
+
+    const next8 = data.slice(0, 8);
+    next8.forEach(item => {
+        const time = new Date(item.dt * 1000).getHours();
+        const temp = Math.round(item.main.temp - 273.15);
+        const mainWeather = item.weather[0].main;
+        const iconUrl = getIconForWeather(mainWeather);
+
+        const div = document.createElement("div");
+        div.classList.add("hourly-item");
+        div.innerHTML = `
+            <span>${time}:00</span>
+            <img src="${iconUrl}" alt="icon">
+            <span>${temp}°C</span>
+        `;
+        hourlyDiv.appendChild(div);
+    });
+}
+</script>
+</body>
+</html>
+
